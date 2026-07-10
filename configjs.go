@@ -63,10 +63,7 @@ func getPageCount(configjs string) (int, error) {
 }
 
 func downloadConfigJSFile(bookURL *url.URL) (string, error) {
-	configjsURL, err := url.Parse("https://online.anyflip.com")
-	if err != nil {
-		return "", err
-	}
+	configjsURL := downloadBaseURL(bookURL)
 	configjsURL.Path = path.Join(bookURL.Path, "mobile", "javascript", "config.js")
 	resp, err := http.Get(configjsURL.String())
 	if err != nil {

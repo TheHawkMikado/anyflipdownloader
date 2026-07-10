@@ -20,7 +20,9 @@ import (
 func prepareDownload(anyflipURL *url.URL) (*flipbook, error) {
 	var newFlipbook flipbook
 
-	sanitizeURL(anyflipURL)
+	if err := sanitizeURL(anyflipURL); err != nil {
+		return nil, err
+	}
 	newFlipbook.URL = anyflipURL
 
 	configjs, err := downloadConfigJSFile(anyflipURL)
@@ -51,8 +53,7 @@ func prepareDownload(anyflipURL *url.URL) (*flipbook, error) {
 	newFlipbook.pageCount, err = getPageCount(configjs)
 	pageFileNames := getPageFileNames(configjs)
 
-	downloadURL, _ := url.Parse("https://online.anyflip.com/")
-	println(newFlipbook.URL.String())
+	downloadURL := downloadBaseURL(newFlipbook.URL)
 	if len(pageFileNames) == 0 {
 		for i := 1; i <= newFlipbook.pageCount; i++ {
 			downloadURL.Path = path.Join(newFlipbook.URL.Path, "files", "mobile", strconv.Itoa(i)+".jpg")
@@ -68,9 +69,26 @@ func prepareDownload(anyflipURL *url.URL) (*flipbook, error) {
 	return &newFlipbook, err
 }
 
-func sanitizeURL(anyflipURL *url.URL) {
-	bookURLPathElements := strings.Split(anyflipURL.Path, "/")
-	anyflipURL.Path = path.Join("/", bookURLPathElements[1], bookURLPathElements[2])
+// sanitizeURL reduces a flipbook URL to its two identifying path segments,
+// e.g. https://online.anyflip.com/crvdx/anrd/mobile/index.html -> /crvdx/anrd
+func sanitizeURL(anyflipURL *url.URL) error {
+	bookURLPathElements := strings.Split(strings.Trim(anyflipURL.Path, "/"), "/")
+	if len(bookURLPathElements) < 2 || bookURLPathElements[0] == "" || bookURLPathElements[1] == "" {
+		return fmt.Errorf("invalid flipbook URL %q: expected a path like /<id1>/<id2>/...", anyflipURL.String())
+	}
+	anyflipURL.Path = path.Join("/", bookURLPathElements[0], bookURLPathElements[1])
+	return nil
+}
+
+// downloadBaseURL returns the host to download book assets from. Real anyflip
+// books are always served from online.anyflip.com regardless of which anyflip
+// domain the user pasted; any other host (e.g. a test server) is kept as-is.
+func downloadBaseURL(bookURL *url.URL) *url.URL {
+	if bookURL.Hostname() == "anyflip.com" || strings.HasSuffix(bookURL.Hostname(), ".anyflip.com") {
+		u, _ := url.Parse("https://online.anyflip.com/")
+		return u
+	}
+	return &url.URL{Scheme: bookURL.Scheme, Host: bookURL.Host}
 }
 
 func (fb *flipbook) downloadImages(downloadFolder string, options downloadOptions) error {
@@ -130,7 +148,7 @@ func (fb *flipbook) downloadImages(downloadFolder string, options downloadOption
 
 	var errors []error
 	for err := range downloadErrors {
-		fmt.Printf("Error occured: %e\n", err)
+		fmt.Printf("Error occurred: %v\n", err)
 		errors = append(errors, err)
 	}
 
